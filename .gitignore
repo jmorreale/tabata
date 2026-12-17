@@ -1,4 +1,57 @@
-.zig-cache/
-zig-out/
-zig-pkg/
-*.o
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+.DocumentRevisions-V100
+.TemporaryItems
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.sublime-workspace
+
+# Node (if you add tooling later, such as a local dev server or bundler)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json.bak
+.npm/
+.cache/
+
+# Build output (this app has no build step today; keep it if you add one)
+dist/
+build/
+.parcel-cache/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs and temp files
+*.log
+tmp/
+temp/
+*.tmp
+
+# Design source files and exports you don't want to publish
+*.psd
+*.sketch
+*.fig
+*.afdesign
+/design/
+/scratch/
+
+# Local test/work folders
+/notes/
+/old/
