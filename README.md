@@ -11,6 +11,7 @@ A simple, modern interval timer for HIIT workouts. It runs in the browser, insta
 - Large circular countdown ring that changes color by phase: pink for work, cyan for rest, amber for get-ready
 - Beeps for the last 3 seconds of every phase, plus distinct tones for work, rest and finish
 - **Named presets:** save your favorite workouts, tap to load, press and hold to rename or delete
+- **Voice callouts:** "Begin workout" when round 1 starts, "Halfway" in the middle of work and rest (phases of 10s or longer), "Last round" at the final work interval, and "Congratulations. Workout complete." at the end. Turn voice on or off with the speaker button in the top right; your choice is remembered
 - Keeps the screen awake during a workout (Screen Wake Lock API)
 - Pause, resume and reset at any time
 - Works offline after the first visit
@@ -67,11 +68,13 @@ All of this is in `index.html`:
 - **Get-ready length:** change `const PREP = 5`.
 - **Colors:** edit the `--work`, `--rest`, `--prep` and `--idle` values at the top of the `<style>` block.
 - **Sounds:** edit the `cue()` function. Each `tone(frequency, delay, length)` call is one beep.
+- **Voice phrases:** search for `speak(` to change what is said. The second number is a delay in milliseconds so a beep can finish first.
 
 ## Known limitations
 
 - **No haptics on iPhone.** iOS Safari does not allow vibration from web pages, so the app relies on sound and the full-screen color change. (Android phones will vibrate.)
 - **Keep the screen on.** The timer cannot beep while the phone is locked or the app is in the background. The wake lock keeps the screen awake while a workout runs. If you switch apps mid-workout, the countdown stays accurate when you return but you will miss beeps.
+- **Voice quality varies.** Voice uses the phone's built-in speech engine, so the voice depends on your device. Speech can start a fraction of a second late, which is why the 3-2-1 countdown stays as beeps.
 - **Sound needs a tap first.** Browsers only allow audio after you interact, so sound starts when you press Start.
 - **Silent switch.** The app tries to play over the iPhone silent switch, but this is best effort and depends on your iOS version. If you hear nothing, check volume and the switch.
 - **Wake lock support.** Needs iOS 16.4 or later. Home-screen web apps were unreliable until iOS 18.4, so keep your phone updated.
@@ -92,7 +95,7 @@ All of this is in `index.html`:
 - Warm-up and cool-down phases
 - Named exercises per round
 - Multiple sets with a longer rest between them
-- Voice callouts and custom sounds
+- Custom sounds and voice choice
 - Skip forward and back
 - Workout history and streaks
 - Export and import presets
