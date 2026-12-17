@@ -1,5 +1,5 @@
 // Bump VERSION on every deploy so phones pick up the new files.
-const VERSION = 'tabata-v2';
+const VERSION = 'tabata-v4';
 const ASSETS = [
   './',
   './index.html',

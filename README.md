@@ -11,7 +11,7 @@ A simple, modern interval timer for HIIT workouts. It runs in the browser, insta
 - Large circular countdown ring that changes color by phase: pink for work, cyan for rest, amber for get-ready
 - Beeps for the last 3 seconds of every phase, plus distinct tones for work, rest and finish
 - **Named presets:** save your favorite workouts, tap to load, press and hold to rename or delete
-- **Voice callouts:** "Begin workout" when round 1 starts, "Halfway" in the middle of work and rest (phases of 10s or longer), "Last round" at the final work interval, and "Congratulations. Workout complete." at the end. Turn voice on or off with the speaker button in the top right; your choice is remembered
+- **Voice callouts:** "Begin workout" when round 1 starts, "Halfway" in the middle of work and rest (phases of 10s or longer), "Last round" at the final work interval, and "Workout complete." at the end. Turn voice on or off with the speaker button in the top right; your choice is remembered
 - Keeps the screen awake during a workout (Screen Wake Lock API)
 - Pause, resume and reset at any time
 - Works offline after the first visit
@@ -31,7 +31,7 @@ A simple, modern interval timer for HIIT workouts. It runs in the browser, insta
 4. The workout ends after the final work interval (there is no trailing rest).
 5. Tap **Go again** to repeat.
 
-The small status line under the Start button tells you whether the screen is being kept awake.
+During a workout, a small line under the Start button appears only if the screen can't be kept awake on your browser.
 
 ## Files
 

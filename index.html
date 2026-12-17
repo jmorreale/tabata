@@ -1,981 +1,844 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-  <meta charset="utf-8">
-  <title>Tabata Timer</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#0d0f1c">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Tabata">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="icon" type="image/png" href="icon-192.png">
-  <style>
-    :root {
-      --ink: #0d0f1c;
-      --work: #ff3875;
-      --rest: #1fccdb;
-      --prep: #ffc238;
-      --idle: #9ea8f2;
-      --accent: var(--idle);
-      color-scheme: dark;
-    }
+<meta charset="utf-8">
+<title>Tabata Timer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d0f1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tabata">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+  :root {
+    --ink: #0d0f1c;
+    --work: #ff3875;
+    --rest: #1fccdb;
+    --prep: #ffc238;
+    --idle: #9ea8f2;
+    --accent: var(--idle);
+    color-scheme: dark;
+  }
+  html[data-phase="work"]    { --accent: var(--work); }
+  html[data-phase="rest"]    { --accent: var(--rest); }
+  html[data-phase="prepare"] { --accent: var(--prep); }
 
-    html[data-phase="work"] {
-      --accent: var(--work);
-    }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--ink);
+    color: #fff;
+    font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+  /* Phase color wash behind everything */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--accent);
+    opacity: 0.05;
+    transition: opacity 0.4s ease, background-color 0.4s ease;
+  }
+  html[data-running="true"] body::before { opacity: 0.15; }
 
-    html[data-phase="rest"] {
-      --accent: var(--rest);
-    }
+  #app {
+    --ring: min(86vw, 50vh, 380px);
+    --ring: min(86vw, 50dvh, 380px);
+    position: relative;
+    min-height: 100vh;
+    min-height: 100dvh;
+    max-width: 520px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    padding: calc(env(safe-area-inset-top, 0px) + 18px) 20px calc(env(safe-area-inset-bottom, 0px) + 20px);
+  }
+  #app.setup {
+    --ring: min(64vw, 30vh, 290px);
+    --ring: min(64vw, 30dvh, 290px);
+  }
 
-    html[data-phase="prepare"] {
-      --accent: var(--prep);
-    }
+  header { text-align: center; }
+  #title {
+    margin: 0;
+    font-size: 34px;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    color: var(--accent);
+    transition: color 0.3s ease;
+  }
+  #roundLabel {
+    margin-top: 4px;
+    font-size: 17px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.6);
+  }
 
-    * {
-      box-sizing: border-box;
-    }
+  .ring {
+    position: relative;
+    width: var(--ring);
+    height: var(--ring);
+    flex: none;
+    transition: width 0.3s ease, height 0.3s ease;
+  }
+  .ring svg { width: 100%; height: 100%; display: block; }
+  .track { fill: none; stroke: rgba(255, 255, 255, 0.1); stroke-width: 12; }
+  .arc {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 12;
+    stroke-linecap: round;
+    stroke-dasharray: 565.49;
+    stroke-dashoffset: 0;
+    transform: rotate(-90deg);
+    transform-origin: 100px 100px;
+    filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 60%, transparent));
+    transition: stroke 0.3s ease;
+  }
+  #time {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: calc(var(--ring) * 0.38);
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -1px;
+  }
 
-    html,
-    body {
-      margin: 0;
-      height: 100%;
-    }
+  #setup { width: 100%; display: flex; flex-direction: column; gap: 12px; }
+  #app:not(.setup) #setup { display: none; }
 
-    body {
-      background: var(--ink);
-      color: #fff;
-      font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      -webkit-tap-highlight-color: transparent;
-      -webkit-touch-callout: none;
-      -webkit-user-select: none;
-      user-select: none;
-      touch-action: manipulation;
-      overscroll-behavior: none;
-    }
+  .presets {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .presets::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none;
+    min-height: 52px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    color: #fff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .chip b { display: block; font-size: 15px; font-weight: 700; }
+  .chip span { display: block; font-size: 12px; font-weight: 500; opacity: 0.7; }
+  .chip.selected { background: var(--work); color: var(--ink); }
+  .chip.add {
+    background: rgba(255, 255, 255, 0.12);
+    font-size: 15px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
 
-    /* Phase color wash behind everything */
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      z-index: -1;
-      background: var(--accent);
-      opacity: 0.05;
-      transition: opacity 0.4s ease, background-color 0.4s ease;
-    }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .row label { font-size: 18px; font-weight: 600; }
+  .stepper { display: flex; align-items: center; gap: 4px; }
+  .stepper output {
+    min-width: 68px;
+    text-align: center;
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .round-btn {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font: inherit;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .round-btn:active { background: rgba(255, 255, 255, 0.22); }
 
-    html[data-running="true"] body::before {
-      opacity: 0.15;
-    }
+  .controls {
+    margin-top: auto;
+    width: 100%;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+  #reset {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+  #reset:disabled { opacity: 0.35; cursor: default; }
+  #reset svg { width: 24px; height: 24px; }
+  #main {
+    flex: 1;
+    height: 64px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--ink);
+    font: inherit;
+    font-size: 22px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background-color 0.3s ease, transform 0.1s ease;
+  }
+  #main:active { transform: scale(0.98); }
 
-    #app {
-      --ring: min(86vw, 50vh, 380px);
-      --ring: min(86vw, 50dvh, 380px);
-      position: relative;
-      min-height: 100vh;
-      min-height: 100dvh;
-      max-width: 520px;
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 18px;
-      padding: calc(env(safe-area-inset-top, 0px) + 18px) 20px calc(env(safe-area-inset-bottom, 0px) + 20px);
-    }
+  #status {
+    min-height: 16px;
+    margin-top: -4px;
+    font-size: 12px;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.45);
+  }
 
-    #app.setup {
-      --ring: min(64vw, 30vh, 290px);
-      --ring: min(64vw, 30dvh, 290px);
-    }
+  /* Voice on/off */
+  .icon-btn {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 14px);
+    right: 16px;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .icon-btn svg { width: 22px; height: 22px; }
+  .icon-btn .slash { display: none; }
+  .icon-btn.off { color: rgba(255, 255, 255, 0.5); }
+  .icon-btn.off .slash { display: block; }
+  .icon-btn.off .waves { display: none; }
 
-    header {
-      text-align: center;
-    }
-
-    #title {
-      margin: 0;
-      font-size: 34px;
-      font-weight: 800;
-      letter-spacing: 0.2px;
-      color: var(--accent);
-      transition: color 0.3s ease;
-    }
-
-    #roundLabel {
-      margin-top: 4px;
-      font-size: 17px;
-      font-weight: 500;
-      color: rgba(255, 255, 255, 0.6);
-    }
-
-    .ring {
-      position: relative;
-      width: var(--ring);
-      height: var(--ring);
-      flex: none;
-      transition: width 0.3s ease, height 0.3s ease;
-    }
-
-    .ring svg {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .track {
-      fill: none;
-      stroke: rgba(255, 255, 255, 0.1);
-      stroke-width: 12;
-    }
-
-    .arc {
-      fill: none;
-      stroke: var(--accent);
-      stroke-width: 12;
-      stroke-linecap: round;
-      stroke-dasharray: 565.49;
-      stroke-dashoffset: 0;
-      transform: rotate(-90deg);
-      transform-origin: 100px 100px;
-      filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 60%, transparent));
-      transition: stroke 0.3s ease;
-    }
-
-    #time {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: calc(var(--ring) * 0.38);
-      font-weight: 800;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -1px;
-    }
-
-    #setup {
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    #app:not(.setup) #setup {
-      display: none;
-    }
-
-    .presets {
-      display: flex;
-      gap: 10px;
-      overflow-x: auto;
-      padding: 2px;
-      scrollbar-width: none;
-      -webkit-overflow-scrolling: touch;
-    }
-
-    .presets::-webkit-scrollbar {
-      display: none;
-    }
-
-    .chip {
-      flex: none;
-      min-height: 52px;
-      padding: 0 16px;
-      border: 0;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.07);
-      color: #fff;
-      font: inherit;
-      text-align: left;
-      cursor: pointer;
-    }
-
-    .chip b {
-      display: block;
-      font-size: 15px;
-      font-weight: 700;
-    }
-
-    .chip span {
-      display: block;
-      font-size: 12px;
-      font-weight: 500;
-      opacity: 0.7;
-    }
-
-    .chip.selected {
-      background: var(--work);
-      color: var(--ink);
-    }
-
-    .chip.add {
-      background: rgba(255, 255, 255, 0.12);
-      font-size: 15px;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 10px 16px;
-      border-radius: 16px;
-      background: rgba(255, 255, 255, 0.07);
-    }
-
-    .row label {
-      font-size: 18px;
-      font-weight: 600;
-    }
-
-    .stepper {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .stepper output {
-      min-width: 68px;
-      text-align: center;
-      font-size: 20px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .round-btn {
-      width: 44px;
-      height: 44px;
-      border: 0;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.12);
-      color: #fff;
-      font: inherit;
-      font-size: 22px;
-      font-weight: 700;
-      line-height: 1;
-      cursor: pointer;
-    }
-
-    .round-btn:active {
-      background: rgba(255, 255, 255, 0.22);
-    }
-
-    .controls {
-      margin-top: auto;
-      width: 100%;
-      display: flex;
-      gap: 16px;
-      align-items: center;
-    }
-
-    #reset {
-      flex: none;
-      width: 64px;
-      height: 64px;
-      border: 0;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
-      cursor: pointer;
-      display: grid;
-      place-items: center;
-    }
-
-    #reset:disabled {
-      opacity: 0.35;
-      cursor: default;
-    }
-
-    #reset svg {
-      width: 24px;
-      height: 24px;
-    }
-
-    #main {
-      flex: 1;
-      height: 64px;
-      border: 0;
-      border-radius: 999px;
-      background: var(--accent);
-      color: var(--ink);
-      font: inherit;
-      font-size: 22px;
-      font-weight: 800;
-      cursor: pointer;
-      transition: background-color 0.3s ease, transform 0.1s ease;
-    }
-
-    #main:active {
-      transform: scale(0.98);
-    }
-
-    #status {
-      min-height: 16px;
-      margin-top: -4px;
-      font-size: 12px;
-      text-align: center;
-      color: rgba(255, 255, 255, 0.45);
-    }
-
-    /* Voice on/off */
-    .icon-btn {
-      position: absolute;
-      top: calc(env(safe-area-inset-top, 0px) + 14px);
-      right: 16px;
-      width: 44px;
-      height: 44px;
-      border: 0;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-    }
-
-    .icon-btn svg {
-      width: 22px;
-      height: 22px;
-    }
-
-    .icon-btn .slash {
-      display: none;
-    }
-
-    .icon-btn.off {
-      color: rgba(255, 255, 255, 0.5);
-    }
-
-    .icon-btn.off .slash {
-      display: block;
-    }
-
-    .icon-btn.off .waves {
-      display: none;
-    }
-
-    /* Modals */
-    .modal {
-      position: fixed;
-      inset: 0;
-      z-index: 10;
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      padding: 16px calc(env(safe-area-inset-right, 0px) + 16px) calc(env(safe-area-inset-bottom, 0px) + 16px) calc(env(safe-area-inset-left, 0px) + 16px);
-      background: rgba(0, 0, 0, 0.6);
-      -webkit-backdrop-filter: blur(6px);
-      backdrop-filter: blur(6px);
-    }
-
-    .modal[hidden] {
-      display: none;
-    }
-
-    .sheet {
-      width: 100%;
-      max-width: 480px;
-      padding: 20px;
-      border-radius: 24px;
-      background: #181b2e;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .sheet h2 {
-      margin: 0 0 4px;
-      font-size: 20px;
-      font-weight: 800;
-    }
-
-    .sheet p {
-      margin: 0;
-      font-size: 14px;
-      color: rgba(255, 255, 255, 0.6);
-    }
-
-    .sheet input {
-      width: 100%;
-      height: 52px;
-      padding: 0 16px;
-      border: 2px solid rgba(255, 255, 255, 0.15);
-      border-radius: 14px;
-      background: rgba(255, 255, 255, 0.06);
-      color: #fff;
-      font: inherit;
-      font-size: 17px;
-      -webkit-user-select: text;
-      user-select: text;
-      outline: none;
-    }
-
-    .sheet input:focus {
-      border-color: var(--work);
-    }
-
-    .sheet .actions {
-      display: flex;
-      gap: 10px;
-    }
-
-    .btn {
-      flex: 1;
-      height: 52px;
-      border: 0;
-      border-radius: 14px;
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
-      font: inherit;
-      font-size: 17px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .btn.primary {
-      background: var(--work);
-      color: var(--ink);
-    }
-
-    .btn.danger {
-      color: #ff6b6b;
-    }
-
-    .sheet.stack .btn {
-      flex: none;
-      width: 100%;
-    }
-  </style>
+  /* Modals */
+  .modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 16px calc(env(safe-area-inset-right, 0px) + 16px) calc(env(safe-area-inset-bottom, 0px) + 16px) calc(env(safe-area-inset-left, 0px) + 16px);
+    background: rgba(0, 0, 0, 0.6);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  .modal[hidden] { display: none; }
+  .sheet {
+    width: 100%;
+    max-width: 480px;
+    padding: 20px;
+    border-radius: 24px;
+    background: #181b2e;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .sheet h2 { margin: 0 0 4px; font-size: 20px; font-weight: 800; }
+  .sheet p { margin: 0; font-size: 14px; color: rgba(255, 255, 255, 0.6); }
+  .sheet input {
+    width: 100%;
+    height: 52px;
+    padding: 0 16px;
+    border: 2px solid rgba(255, 255, 255, 0.15);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+    font: inherit;
+    font-size: 17px;
+    -webkit-user-select: text;
+    user-select: text;
+    outline: none;
+  }
+  .sheet input:focus { border-color: var(--work); }
+  .sheet .actions { display: flex; gap: 10px; }
+  .btn {
+    flex: 1;
+    height: 52px;
+    border: 0;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn.primary { background: var(--work); color: var(--ink); }
+  .btn.danger { color: #ff6b6b; }
+  .sheet.stack .btn { flex: none; width: 100%; }
+</style>
 </head>
-
 <body>
-  <main id="app" class="setup">
-    <button id="voiceToggle" class="icon-btn" aria-label="Voice callouts on">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
-        stroke-linejoin="round" aria-hidden="true">
-        <path d="M11 5 6 9H3v6h3l5 4z" />
-        <path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
-        <path class="slash" d="M4 4l16 16" />
-      </svg>
+<main id="app" class="setup">
+  <button id="voiceToggle" class="icon-btn" aria-label="Voice callouts on">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M11 5 6 9H3v6h3l5 4z"/>
+      <path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
+      <path class="slash" d="M4 4l16 16"/>
+    </svg>
+  </button>
+  <header>
+    <h1 id="title">Ready</h1>
+    <div id="roundLabel">Round 1 of 4</div>
+  </header>
+
+  <div class="ring" role="timer" aria-live="off">
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <circle class="track" cx="100" cy="100" r="90"></circle>
+      <circle id="arc" class="arc" cx="100" cy="100" r="90"></circle>
+    </svg>
+    <div id="time">60</div>
+  </div>
+
+  <section id="setup">
+    <div class="presets" id="presets" aria-label="Saved presets"></div>
+
+    <div class="row">
+      <label>Work</label>
+      <div class="stepper">
+        <button class="round-btn" data-key="work" data-dir="-1" aria-label="Decrease work time">&minus;</button>
+        <output id="v-work">60s</output>
+        <button class="round-btn" data-key="work" data-dir="1" aria-label="Increase work time">+</button>
+      </div>
+    </div>
+    <div class="row">
+      <label>Rest</label>
+      <div class="stepper">
+        <button class="round-btn" data-key="rest" data-dir="-1" aria-label="Decrease rest time">&minus;</button>
+        <output id="v-rest">60s</output>
+        <button class="round-btn" data-key="rest" data-dir="1" aria-label="Increase rest time">+</button>
+      </div>
+    </div>
+    <div class="row">
+      <label>Rounds</label>
+      <div class="stepper">
+        <button class="round-btn" data-key="rounds" data-dir="-1" aria-label="Fewer rounds">&minus;</button>
+        <output id="v-rounds">4</output>
+        <button class="round-btn" data-key="rounds" data-dir="1" aria-label="More rounds">+</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="controls">
+    <button id="reset" aria-label="Reset" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
     </button>
-    <header>
-      <h1 id="title">Ready</h1>
-      <div id="roundLabel">Round 1 of 4</div>
-    </header>
+    <button id="main">Start</button>
+  </div>
+  <div id="status"></div>
+</main>
 
-    <div class="ring" role="timer" aria-live="off">
-      <svg viewBox="0 0 200 200" aria-hidden="true">
-        <circle class="track" cx="100" cy="100" r="90"></circle>
-        <circle id="arc" class="arc" cx="100" cy="100" r="90"></circle>
-      </svg>
-      <div id="time">60</div>
-    </div>
-
-    <section id="setup">
-      <div class="presets" id="presets" aria-label="Saved presets"></div>
-
-      <div class="row">
-        <label>Work</label>
-        <div class="stepper">
-          <button class="round-btn" data-key="work" data-dir="-1" aria-label="Decrease work time">&minus;</button>
-          <output id="v-work">60s</output>
-          <button class="round-btn" data-key="work" data-dir="1" aria-label="Increase work time">+</button>
-        </div>
-      </div>
-      <div class="row">
-        <label>Rest</label>
-        <div class="stepper">
-          <button class="round-btn" data-key="rest" data-dir="-1" aria-label="Decrease rest time">&minus;</button>
-          <output id="v-rest">60s</output>
-          <button class="round-btn" data-key="rest" data-dir="1" aria-label="Increase rest time">+</button>
-        </div>
-      </div>
-      <div class="row">
-        <label>Rounds</label>
-        <div class="stepper">
-          <button class="round-btn" data-key="rounds" data-dir="-1" aria-label="Fewer rounds">&minus;</button>
-          <output id="v-rounds">4</output>
-          <button class="round-btn" data-key="rounds" data-dir="1" aria-label="More rounds">+</button>
-        </div>
-      </div>
-    </section>
-
-    <div class="controls">
-      <button id="reset" aria-label="Reset" disabled>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
-          stroke-linejoin="round">
-          <path d="M3 12a9 9 0 1 0 3-6.7" />
-          <path d="M3 4v5h5" />
-        </svg>
-      </button>
-      <button id="main">Start</button>
-    </div>
-    <div id="status"></div>
-  </main>
-
-  <!-- Name a preset -->
-  <div class="modal" id="nameModal" hidden>
-    <div class="sheet">
-      <h2 id="nameTitle">Save preset</h2>
-      <p>Give this workout a name.</p>
-      <input id="nameInput" type="text" maxlength="24" placeholder="e.g. Leg day" autocomplete="off"
-        autocapitalize="words" enterkeyhint="done">
-      <div class="actions">
-        <button class="btn" id="nameCancel">Cancel</button>
-        <button class="btn primary" id="nameSave">Save</button>
-      </div>
+<!-- Name a preset -->
+<div class="modal" id="nameModal" hidden>
+  <div class="sheet">
+    <h2 id="nameTitle">Save preset</h2>
+    <p>Give this workout a name.</p>
+    <input id="nameInput" type="text" maxlength="24" placeholder="e.g. Leg day" autocomplete="off" autocapitalize="words" enterkeyhint="done">
+    <div class="actions">
+      <button class="btn" id="nameCancel">Cancel</button>
+      <button class="btn primary" id="nameSave">Save</button>
     </div>
   </div>
+</div>
 
-  <!-- Preset actions (long-press) -->
-  <div class="modal" id="actionModal" hidden>
-    <div class="sheet stack">
-      <h2 id="actionTitle">Preset</h2>
-      <button class="btn" id="actRename">Rename</button>
-      <button class="btn danger" id="actDelete">Delete</button>
-      <button class="btn" id="actCancel">Cancel</button>
-    </div>
+<!-- Preset actions (long-press) -->
+<div class="modal" id="actionModal" hidden>
+  <div class="sheet stack">
+    <h2 id="actionTitle">Preset</h2>
+    <button class="btn" id="actRename">Rename</button>
+    <button class="btn danger" id="actDelete">Delete</button>
+    <button class="btn" id="actCancel">Cancel</button>
   </div>
+</div>
 
-  <script>
-    (() => {
-      'use strict';
+<script>
+(() => {
+  'use strict';
 
-      const $ = (s) => document.querySelector(s);
-      const root = document.documentElement;
-      const app = $('#app');
-      const PREP = 5;
-      const CIRC = 2 * Math.PI * 90;
+  const $ = (s) => document.querySelector(s);
+  const root = document.documentElement;
+  const app = $('#app');
+  const PREP = 5;
+  const CIRC = 2 * Math.PI * 90;
 
-      /* ---------- Storage ---------- */
-      const store = {
-        get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-        set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } }
-      };
-      const uid = () => Math.random().toString(36).slice(2, 10);
+  /* ---------- Storage ---------- */
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+  };
+  const uid = () => Math.random().toString(36).slice(2, 10);
 
-      /* ---------- State ---------- */
-      const S = {
-        work: 60, rest: 60, rounds: 4,
-        phase: 'idle',          // idle | prepare | work | rest | done
-        round: 1,
-        remaining: 0,
-        running: false,
-        end: 0,
-        lastBeep: -1
-      };
-      const LIMITS = {
-        work: { min: 5, max: 120, step: 5 },
-        rest: { min: 0, max: 120, step: 5 },
-        rounds: { min: 1, max: 30, step: 1 }
-      };
+  /* ---------- State ---------- */
+  const S = {
+    work: 60, rest: 60, rounds: 4,
+    phase: 'idle',          // idle | prepare | work | rest | done
+    round: 1,
+    remaining: 0,
+    running: false,
+    end: 0,
+    lastBeep: -1
+  };
+  const LIMITS = {
+    work:   { min: 5, max: 120, step: 5 },
+    rest:   { min: 0, max: 120, step: 5 },
+    rounds: { min: 1, max: 30,  step: 1 }
+  };
 
-      let presets = store.get('tabata.presets', null);
-      if (!Array.isArray(presets)) {
-        presets = [{ id: uid(), name: 'Classic Tabata', work: 20, rest: 10, rounds: 8 }];
-        store.set('tabata.presets', presets);
+  let presets = store.get('tabata.presets', null);
+  if (!Array.isArray(presets)) {
+    presets = [{ id: uid(), name: 'Classic Tabata', work: 20, rest: 10, rounds: 8 }];
+    store.set('tabata.presets', presets);
+  }
+  const savePresets = () => store.set('tabata.presets', presets);
+
+  const dur = (p) => p === 'prepare' ? PREP : p === 'work' ? S.work : p === 'rest' ? S.rest : 0;
+
+  /* ---------- Audio / haptics ---------- */
+  let ctx = null, silent = null;
+
+  function silentWavUrl() {
+    const sr = 8000, n = sr;
+    const buf = new ArrayBuffer(44 + n);
+    const v = new DataView(buf);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+    w(36, 'data'); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
+
+  // Must be called from a tap. Best effort to also play over the iPhone silent switch.
+  function ensureAudio() {
+    // Prime speech first, and only if voice is on, so it can't knock out the beeps afterwards
+    try {
+      if (voiceOn && 'speechSynthesis' in window) {
+        speechSynthesis.speak(new SpeechSynthesisUtterance(''));
       }
-      const savePresets = () => store.set('tabata.presets', presets);
-
-      const dur = (p) => p === 'prepare' ? PREP : p === 'work' ? S.work : p === 'rest' ? S.rest : 0;
-
-      /* ---------- Audio / haptics ---------- */
-      let ctx = null, silent = null;
-
-      function silentWavUrl() {
-        const sr = 8000, n = sr;
-        const buf = new ArrayBuffer(44 + n);
-        const v = new DataView(buf);
-        const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-        w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
-        v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-        v.setUint32(24, sr, true); v.setUint32(28, sr, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
-        w(36, 'data'); v.setUint32(40, n, true);
-        for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
-        return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+    } catch {}
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!ctx && AC) ctx = new AC();
+      if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      if (!silent) {
+        silent = new Audio(silentWavUrl());
+        silent.loop = true;
+        silent.setAttribute('playsinline', '');
       }
+      silent.play().catch(() => {});
+    } catch {}
+  }
+  function stopSilent() { try { silent && silent.pause(); } catch {} }
 
-      // Must be called from a tap. Best effort to also play over the iPhone silent switch.
-      function ensureAudio() {
-        try {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (!ctx && AC) ctx = new AC();
-          if (ctx && ctx.state === 'suspended') ctx.resume();
-          if (navigator.audioSession) navigator.audioSession.type = 'playback';
-          if (!silent) {
-            silent = new Audio(silentWavUrl());
-            silent.loop = true;
-            silent.setAttribute('playsinline', '');
-          }
-          silent.play().catch(() => { });
-        } catch { }
-        // iOS only allows speech after a tap, so prime it here
-        try { if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch { }
-      }
-      function stopSilent() { try { silent && silent.pause(); } catch { } }
+  function tone(freq, start, len, vol = 0.35) {
+    if (!ctx) return;
+    const play = () => {
+      const t = ctx.currentTime + start;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + len + 0.03);
+    };
+    // Restart the audio engine if iOS stopped it (for example after speech)
+    if (ctx.state === 'running') play();
+    else ctx.resume().then(play).catch(() => {});
+  }
+  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
 
-      function tone(freq, start, len, vol = 0.35) {
-        if (!ctx) return;
-        const t = ctx.currentTime + start;
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.type = 'sine';
-        o.frequency.value = freq;
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-        o.connect(g); g.connect(ctx.destination);
-        o.start(t); o.stop(t + len + 0.03);
-      }
-      const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch { } };
+  /* ---------- Voice callouts ---------- */
+  let voiceOn = store.get('tabata.voice', true) !== false;
+  let voiceTimer = null;
 
-      /* ---------- Voice callouts ---------- */
-      let voiceOn = store.get('tabata.voice', true) !== false;
-      let voiceTimer = null;
+  function cancelSpeech() {
+    clearTimeout(voiceTimer);
+    try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch {}
+  }
+  // delay (ms) lets a beep finish before the voice starts
+  function speak(text, delay = 0) {
+    if (!voiceOn || !('speechSynthesis' in window)) return;
+    clearTimeout(voiceTimer);
+    const go = () => {
+      try {
+        speechSynthesis.cancel();
+        // Silent primer so the first sound of the phrase isn't clipped
+        const primer = new SpeechSynthesisUtterance(' ');
+        primer.volume = 0;
+        speechSynthesis.speak(primer);
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.05;
+        u.volume = 1;
+        // Make sure the beep engine is running again once speech ends
+        u.onend = () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); };
+        speechSynthesis.speak(u);
+      } catch {}
+    };
+    if (delay > 0) voiceTimer = setTimeout(go, delay); else go();
+  }
 
-      function cancelSpeech() {
-        clearTimeout(voiceTimer);
-        try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch { }
-      }
-      // delay (ms) lets a beep finish before the voice starts
-      function speak(text, delay = 0) {
-        if (!voiceOn || !('speechSynthesis' in window)) return;
-        clearTimeout(voiceTimer);
-        const go = () => {
-          try {
-            speechSynthesis.cancel();
-            const u = new SpeechSynthesisUtterance(text);
-            u.rate = 1.05;
-            u.volume = 1;
-            speechSynthesis.speak(u);
-          } catch { }
-        };
-        if (delay > 0) voiceTimer = setTimeout(go, delay); else go();
-      }
+  function cue(kind) {
+    if (kind === 'tick')      { tone(880, 0, 0.09); buzz(15); }
+    else if (kind === 'work') { tone(660, 0, 0.12); tone(990, 0.14, 0.28); buzz([60, 40, 60]); }
+    else if (kind === 'rest') { tone(660, 0, 0.12); tone(440, 0.14, 0.28); buzz(120); }
+    else if (kind === 'done') { tone(660, 0, 0.15); tone(880, 0.17, 0.15); tone(1320, 0.34, 0.45); buzz([100, 60, 100, 60, 200]); }
+  }
 
-      function cue(kind) {
-        if (kind === 'tick') { tone(880, 0, 0.09); buzz(15); }
-        else if (kind === 'work') { tone(660, 0, 0.12); tone(990, 0.14, 0.28); buzz([60, 40, 60]); }
-        else if (kind === 'rest') { tone(660, 0, 0.12); tone(440, 0.14, 0.28); buzz(120); }
-        else if (kind === 'done') { tone(660, 0, 0.15); tone(880, 0.17, 0.15); tone(1320, 0.34, 0.45); buzz([100, 60, 100, 60, 200]); }
-      }
+  /* ---------- Screen wake lock ---------- */
+  let wake = null, wakePending = false;
+  async function acquireWake() {
+    if (!('wakeLock' in navigator) || wake || wakePending) return;
+    wakePending = true;
+    try {
+      wake = await navigator.wakeLock.request('screen');
+      wake.addEventListener('release', () => { wake = null; renderStatus(); });
+    } catch { wake = null; }
+    wakePending = false;
+    renderStatus();
+  }
+  function releaseWake() {
+    try { wake && wake.release(); } catch {}
+    wake = null;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.running) { acquireWake(); tick(); }
+  });
 
-      /* ---------- Screen wake lock ---------- */
-      let wake = null, wakePending = false;
-      async function acquireWake() {
-        if (!('wakeLock' in navigator) || wake || wakePending) return;
-        wakePending = true;
-        try {
-          wake = await navigator.wakeLock.request('screen');
-          wake.addEventListener('release', () => { wake = null; renderStatus(); });
-        } catch { wake = null; }
-        wakePending = false;
-        renderStatus();
-      }
-      function releaseWake() {
-        try { wake && wake.release(); } catch { }
-        wake = null;
-      }
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && S.running) { acquireWake(); tick(); }
-      });
+  /* ---------- Timer engine ---------- */
+  let timerId = null;
 
-      /* ---------- Timer engine ---------- */
-      let timerId = null;
+  function begin(p, startAt = Date.now()) {
+    const prev = S.phase;
+    S.phase = p;
+    S.end = startAt + dur(p) * 1000;
+    S.lastBeep = -1;
+    S.halfCalled = false;
+    if (p === 'work') {
+      cue('work');
+      if (prev === 'prepare') speak('Begin workout', 600);
+      else if (S.round === S.rounds) speak('Last round', 450);
+    } else if (p === 'rest') {
+      cue('rest');
+    }
+  }
 
-      function begin(p, startAt = Date.now()) {
-        const prev = S.phase;
-        S.phase = p;
-        S.end = startAt + dur(p) * 1000;
-        S.lastBeep = -1;
-        S.halfCalled = false;
-        if (p === 'work') {
-          cue('work');
-          if (prev === 'prepare') speak('Begin workout', 450);
-          else if (S.round === S.rounds) speak('Last round', 450);
-        } else if (p === 'rest') {
-          cue('rest');
-        }
-      }
+  function advance() {
+    switch (S.phase) {
+      case 'prepare':
+        begin('work', S.end); break;
+      case 'work':
+        if (S.round >= S.rounds) finish();
+        else if (S.rest > 0) begin('rest', S.end);
+        else { S.round++; begin('work', S.end); }
+        break;
+      case 'rest':
+        S.round++; begin('work', S.end); break;
+    }
+  }
 
-      function advance() {
-        switch (S.phase) {
-          case 'prepare':
-            begin('work', S.end); break;
-          case 'work':
-            if (S.round >= S.rounds) finish();
-            else if (S.rest > 0) begin('rest', S.end);
-            else { S.round++; begin('work', S.end); }
-            break;
-          case 'rest':
-            S.round++; begin('work', S.end); break;
-        }
-      }
+  function finish() {
+    S.running = false;
+    S.phase = 'done';
+    S.remaining = 0;
+    stopTimer();
+    releaseWake();
+    stopSilent();
+    cue('done');
+    speak('Workout complete.', 900);
+  }
 
-      function finish() {
-        S.running = false;
-        S.phase = 'done';
-        S.remaining = 0;
-        stopTimer();
-        releaseWake();
-        stopSilent();
-        cue('done');
-        speak('Congratulations. Workout complete.', 900);
-      }
+  function tick() {
+    if (!S.running) return;
+    const now = Date.now();
+    let guard = 0;
+    while (S.running && now >= S.end && guard++ < 50) advance();
+    if (!S.running) { render(); return; }
+    S.remaining = Math.max(0, (S.end - now) / 1000);
 
-      function tick() {
-        if (!S.running) return;
-        const now = Date.now();
-        let guard = 0;
-        while (S.running && now >= S.end && guard++ < 50) advance();
-        if (!S.running) { render(); return; }
-        S.remaining = Math.max(0, (S.end - now) / 1000);
+    // Voice: halfway through work and rest (skipped for phases under 10s)
+    const phaseLen = dur(S.phase);
+    if ((S.phase === 'work' || S.phase === 'rest') && phaseLen >= 10 &&
+        !S.halfCalled && S.remaining <= phaseLen / 2) {
+      S.halfCalled = true;
+      speak('Halfway');
+    }
 
-        // Voice: halfway through work and rest (skipped for phases under 10s)
-        const phaseLen = dur(S.phase);
-        if ((S.phase === 'work' || S.phase === 'rest') && phaseLen >= 10 &&
-          !S.halfCalled && S.remaining <= phaseLen / 2) {
-          S.halfCalled = true;
-          speak('Halfway');
-        }
+    const sec = Math.ceil(S.remaining);
+    if (sec >= 1 && sec <= 3 && sec !== S.lastBeep) { S.lastBeep = sec; cue('tick'); }
+    render();
+  }
 
-        const sec = Math.ceil(S.remaining);
-        if (sec >= 1 && sec <= 3 && sec !== S.lastBeep) { S.lastBeep = sec; cue('tick'); }
-        render();
-      }
+  function startTimer() { stopTimer(); timerId = setInterval(tick, 50); }
+  function stopTimer() { if (timerId) clearInterval(timerId); timerId = null; }
 
-      function startTimer() { stopTimer(); timerId = setInterval(tick, 50); }
-      function stopTimer() { if (timerId) clearInterval(timerId); timerId = null; }
+  function startPause() {
+    if (S.running) { pause(); return; }
+    ensureAudio();
+    if (S.phase === 'idle' || S.phase === 'done') {
+      S.round = 1;
+      begin('prepare');
+    } else {
+      S.end = Date.now() + S.remaining * 1000;
+    }
+    S.running = true;
+    acquireWake();
+    startTimer();
+    tick();
+    renderSetup();
+  }
 
-      function startPause() {
-        if (S.running) { pause(); return; }
-        ensureAudio();
-        if (S.phase === 'idle' || S.phase === 'done') {
-          S.round = 1;
-          begin('prepare');
-        } else {
-          S.end = Date.now() + S.remaining * 1000;
-        }
-        S.running = true;
-        acquireWake();
-        startTimer();
-        tick();
-        renderSetup();
-      }
+  function pause() {
+    S.running = false;
+    cancelSpeech();
+    stopTimer();
+    releaseWake();
+    stopSilent();
+    render();
+  }
 
-      function pause() {
-        S.running = false;
-        cancelSpeech();
-        stopTimer();
-        releaseWake();
-        stopSilent();
-        render();
-      }
+  function reset() {
+    S.running = false;
+    cancelSpeech();
+    stopTimer();
+    releaseWake();
+    stopSilent();
+    S.phase = 'idle';
+    S.round = 1;
+    S.remaining = 0;
+    render();
+    renderSetup();
+  }
 
-      function reset() {
-        S.running = false;
-        cancelSpeech();
-        stopTimer();
-        releaseWake();
-        stopSilent();
-        S.phase = 'idle';
-        S.round = 1;
-        S.remaining = 0;
-        render();
-        renderSetup();
-      }
+  /* ---------- Rendering ---------- */
+  const el = {
+    title: $('#title'), round: $('#roundLabel'), time: $('#time'), arc: $('#arc'),
+    main: $('#main'), reset: $('#reset'), status: $('#status'), presets: $('#presets')
+  };
+  const TITLES = { idle: 'Ready', prepare: 'Get ready', work: 'Work', rest: 'Rest', done: 'Done' };
 
-      /* ---------- Rendering ---------- */
-      const el = {
-        title: $('#title'), round: $('#roundLabel'), time: $('#time'), arc: $('#arc'),
-        main: $('#main'), reset: $('#reset'), status: $('#status'), presets: $('#presets')
-      };
-      const TITLES = { idle: 'Ready', prepare: 'Get ready', work: 'Work', rest: 'Rest', done: 'Done' };
+  function render() {
+    const idleLike = S.phase === 'idle' || S.phase === 'done';
+    const paused = !S.running && !idleLike;
 
-      function render() {
-        const idleLike = S.phase === 'idle' || S.phase === 'done';
-        const paused = !S.running && !idleLike;
+    root.dataset.phase = S.phase;
+    root.dataset.running = String(S.running);
+    app.classList.toggle('setup', idleLike);
 
-        root.dataset.phase = S.phase;
-        root.dataset.running = String(S.running);
-        app.classList.toggle('setup', idleLike);
+    el.title.textContent = paused ? 'Paused' : TITLES[S.phase];
+    el.round.textContent = `Round ${Math.min(S.round, S.rounds)} of ${S.rounds}`;
 
-        el.title.textContent = paused ? 'Paused' : TITLES[S.phase];
-        el.round.textContent = `Round ${Math.min(S.round, S.rounds)} of ${S.rounds}`;
+    const d = dur(S.phase);
+    const progress = d > 0 ? Math.min(1, S.remaining / d) : 1;
+    el.arc.style.strokeDashoffset = String(CIRC * (1 - progress));
+    el.arc.style.opacity = progress <= 0.003 ? '0' : '1';
 
-        const d = dur(S.phase);
-        const progress = d > 0 ? Math.min(1, S.remaining / d) : 1;
-        el.arc.style.strokeDashoffset = String(CIRC * (1 - progress));
-        el.arc.style.opacity = progress <= 0.003 ? '0' : '1';
+    el.time.textContent = S.phase === 'idle' ? S.work
+                        : S.phase === 'done' ? 0
+                        : Math.ceil(S.remaining);
 
-        el.time.textContent = S.phase === 'idle' ? S.work
-          : S.phase === 'done' ? 0
-            : Math.ceil(S.remaining);
+    el.main.textContent = S.running ? 'Pause'
+                        : S.phase === 'idle' ? 'Start'
+                        : S.phase === 'done' ? 'Go again'
+                        : 'Resume';
+    el.reset.disabled = S.phase === 'idle';
+    renderStatus();
+  }
 
-        el.main.textContent = S.running ? 'Pause'
-          : S.phase === 'idle' ? 'Start'
-            : S.phase === 'done' ? 'Go again'
-              : 'Resume';
-        el.reset.disabled = S.phase === 'idle';
-        renderStatus();
-      }
+  function renderStatus() {
+    const idleLike = S.phase === 'idle' || S.phase === 'done';
+    if (idleLike) {
+      el.status.textContent = 'Sound starts after you tap Start. Check volume and the silent switch.';
+    } else if (S.running) {
+      el.status.textContent = wake ? '' : ('wakeLock' in navigator ? '' : 'Screen may dim on this browser');
+    } else {
+      el.status.textContent = '';
+    }
+  }
 
-      function renderStatus() {
-        const idleLike = S.phase === 'idle' || S.phase === 'done';
-        if (idleLike) {
-          el.status.textContent = 'Sound starts after you tap Start. Check volume and the silent switch.';
-        } else if (S.running) {
-          el.status.textContent = wake ? '' : ('wakeLock' in navigator ? '' : 'Screen may dim on this browser');
-        } else {
-          el.status.textContent = '';
-        }
-      }
+  const fmt = (k) => k === 'rounds' ? String(S[k]) : S[k] + 's';
+  const matches = (p) => p.work === S.work && p.rest === S.rest && p.rounds === S.rounds;
 
-      const fmt = (k) => k === 'rounds' ? String(S[k]) : S[k] + 's';
-      const matches = (p) => p.work === S.work && p.rest === S.rest && p.rounds === S.rounds;
+  function renderSetup() {
+    ['work', 'rest', 'rounds'].forEach((k) => { $('#v-' + k).textContent = fmt(k); });
 
-      function renderSetup() {
-        ['work', 'rest', 'rounds'].forEach((k) => { $('#v-' + k).textContent = fmt(k); });
+    el.presets.innerHTML = '';
+    const add = document.createElement('button');
+    add.className = 'chip add';
+    add.textContent = '+ Save';
+    add.addEventListener('click', () => openName(null));
+    el.presets.appendChild(add);
 
-        el.presets.innerHTML = '';
-        const add = document.createElement('button');
-        add.className = 'chip add';
-        add.textContent = '+ Save';
-        add.addEventListener('click', () => openName(null));
-        el.presets.appendChild(add);
+    presets.forEach((p) => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (matches(p) ? ' selected' : '');
+      b.innerHTML = '<b></b><span></span>';
+      b.firstChild.textContent = p.name;
+      b.lastChild.textContent = `${p.work}s / ${p.rest}s × ${p.rounds}`;
+      attachPresetEvents(b, p);
+      el.presets.appendChild(b);
+    });
+    if (S.phase === 'idle') el.time.textContent = S.work;
+  }
 
-        presets.forEach((p) => {
-          const b = document.createElement('button');
-          b.className = 'chip' + (matches(p) ? ' selected' : '');
-          b.innerHTML = '<b></b><span></span>';
-          b.firstChild.textContent = p.name;
-          b.lastChild.textContent = `${p.work}s / ${p.rest}s × ${p.rounds}`;
-          attachPresetEvents(b, p);
-          el.presets.appendChild(b);
-        });
-        if (S.phase === 'idle') el.time.textContent = S.work;
-      }
+  /* ---------- Settings steppers (tap or hold to repeat) ---------- */
+  function bump(key, dir) {
+    const L = LIMITS[key];
+    S[key] = Math.max(L.min, Math.min(L.max, S[key] + dir * L.step));
+    buzz(8);
+    renderSetup();
+    render();
+  }
+  document.querySelectorAll('.round-btn').forEach((btn) => {
+    let hold = null, rep = null;
+    const stop = () => { clearTimeout(hold); clearInterval(rep); hold = rep = null; };
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const key = btn.dataset.key, dir = Number(btn.dataset.dir);
+      bump(key, dir);
+      hold = setTimeout(() => { rep = setInterval(() => bump(key, dir), 110); }, 450);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => btn.addEventListener(ev, stop));
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
 
-      /* ---------- Settings steppers (tap or hold to repeat) ---------- */
-      function bump(key, dir) {
-        const L = LIMITS[key];
-        S[key] = Math.max(L.min, Math.min(L.max, S[key] + dir * L.step));
-        buzz(8);
-        renderSetup();
-        render();
-      }
-      document.querySelectorAll('.round-btn').forEach((btn) => {
-        let hold = null, rep = null;
-        const stop = () => { clearTimeout(hold); clearInterval(rep); hold = rep = null; };
-        btn.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          const key = btn.dataset.key, dir = Number(btn.dataset.dir);
-          bump(key, dir);
-          hold = setTimeout(() => { rep = setInterval(() => bump(key, dir), 110); }, 450);
-        });
-        ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => btn.addEventListener(ev, stop));
-        btn.addEventListener('contextmenu', (e) => e.preventDefault());
-      });
+  /* ---------- Presets: tap to load, long-press for rename/delete ---------- */
+  let actionTarget = null;
+  function attachPresetEvents(btn, p) {
+    let t = null, fired = false;
+    const cancel = () => { clearTimeout(t); t = null; };
+    btn.addEventListener('pointerdown', () => {
+      fired = false;
+      t = setTimeout(() => { fired = true; openActions(p); buzz(20); }, 500);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => btn.addEventListener(ev, cancel));
+    btn.addEventListener('click', () => {
+      if (fired) { fired = false; return; }
+      S.work = p.work; S.rest = p.rest; S.rounds = p.rounds;
+      buzz(10);
+      renderSetup(); render();
+    });
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
 
-      /* ---------- Presets: tap to load, long-press for rename/delete ---------- */
-      let actionTarget = null;
-      function attachPresetEvents(btn, p) {
-        let t = null, fired = false;
-        const cancel = () => { clearTimeout(t); t = null; };
-        btn.addEventListener('pointerdown', () => {
-          fired = false;
-          t = setTimeout(() => { fired = true; openActions(p); buzz(20); }, 500);
-        });
-        ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => btn.addEventListener(ev, cancel));
-        btn.addEventListener('click', () => {
-          if (fired) { fired = false; return; }
-          S.work = p.work; S.rest = p.rest; S.rounds = p.rounds;
-          buzz(10);
-          renderSetup(); render();
-        });
-        btn.addEventListener('contextmenu', (e) => e.preventDefault());
-      }
+  /* ---------- Modals ---------- */
+  const nameModal = $('#nameModal'), nameInput = $('#nameInput'), nameTitle = $('#nameTitle');
+  const actionModal = $('#actionModal');
+  let renaming = null;
 
-      /* ---------- Modals ---------- */
-      const nameModal = $('#nameModal'), nameInput = $('#nameInput'), nameTitle = $('#nameTitle');
-      const actionModal = $('#actionModal');
-      let renaming = null;
+  function openName(target) {
+    renaming = target;
+    nameTitle.textContent = target ? 'Rename preset' : 'Save preset';
+    nameInput.value = target ? target.name : '';
+    nameModal.hidden = false;
+    setTimeout(() => nameInput.focus(), 50);
+  }
+  function closeName() { nameModal.hidden = true; nameInput.blur(); }
+  function commitName() {
+    const name = nameInput.value.trim();
+    if (!name) { nameInput.focus(); return; }
+    if (renaming) renaming.name = name;
+    else presets.push({ id: uid(), name, work: S.work, rest: S.rest, rounds: S.rounds });
+    savePresets();
+    closeName();
+    renderSetup();
+  }
+  $('#nameSave').addEventListener('click', commitName);
+  $('#nameCancel').addEventListener('click', closeName);
+  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') commitName(); });
+  nameModal.addEventListener('click', (e) => { if (e.target === nameModal) closeName(); });
 
-      function openName(target) {
-        renaming = target;
-        nameTitle.textContent = target ? 'Rename preset' : 'Save preset';
-        nameInput.value = target ? target.name : '';
-        nameModal.hidden = false;
-        setTimeout(() => nameInput.focus(), 50);
-      }
-      function closeName() { nameModal.hidden = true; nameInput.blur(); }
-      function commitName() {
-        const name = nameInput.value.trim();
-        if (!name) { nameInput.focus(); return; }
-        if (renaming) renaming.name = name;
-        else presets.push({ id: uid(), name, work: S.work, rest: S.rest, rounds: S.rounds });
-        savePresets();
-        closeName();
-        renderSetup();
-      }
-      $('#nameSave').addEventListener('click', commitName);
-      $('#nameCancel').addEventListener('click', closeName);
-      nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') commitName(); });
-      nameModal.addEventListener('click', (e) => { if (e.target === nameModal) closeName(); });
+  function openActions(p) {
+    actionTarget = p;
+    $('#actionTitle').textContent = p.name;
+    actionModal.hidden = false;
+  }
+  function closeActions() { actionModal.hidden = true; }
+  $('#actRename').addEventListener('click', () => { const p = actionTarget; closeActions(); openName(p); });
+  $('#actDelete').addEventListener('click', () => {
+    presets = presets.filter((x) => x.id !== actionTarget.id);
+    savePresets(); closeActions(); renderSetup();
+  });
+  $('#actCancel').addEventListener('click', closeActions);
+  actionModal.addEventListener('click', (e) => { if (e.target === actionModal) closeActions(); });
 
-      function openActions(p) {
-        actionTarget = p;
-        $('#actionTitle').textContent = p.name;
-        actionModal.hidden = false;
-      }
-      function closeActions() { actionModal.hidden = true; }
-      $('#actRename').addEventListener('click', () => { const p = actionTarget; closeActions(); openName(p); });
-      $('#actDelete').addEventListener('click', () => {
-        presets = presets.filter((x) => x.id !== actionTarget.id);
-        savePresets(); closeActions(); renderSetup();
-      });
-      $('#actCancel').addEventListener('click', closeActions);
-      actionModal.addEventListener('click', (e) => { if (e.target === actionModal) closeActions(); });
+  /* ---------- Voice toggle ---------- */
+  const voiceBtn = $('#voiceToggle');
+  function renderVoice() {
+    voiceBtn.classList.toggle('off', !voiceOn);
+    voiceBtn.setAttribute('aria-label', voiceOn ? 'Voice callouts on' : 'Voice callouts off');
+  }
+  voiceBtn.addEventListener('click', () => {
+    voiceOn = !voiceOn;
+    store.set('tabata.voice', voiceOn);
+    renderVoice();
+    if (voiceOn) speak('Voice on'); else cancelSpeech();
+  });
 
-      /* ---------- Voice toggle ---------- */
-      const voiceBtn = $('#voiceToggle');
-      function renderVoice() {
-        voiceBtn.classList.toggle('off', !voiceOn);
-        voiceBtn.setAttribute('aria-label', voiceOn ? 'Voice callouts on' : 'Voice callouts off');
-      }
-      voiceBtn.addEventListener('click', () => {
-        voiceOn = !voiceOn;
-        store.set('tabata.voice', voiceOn);
-        renderVoice();
-        if (voiceOn) speak('Voice on'); else cancelSpeech();
-      });
+  /* ---------- Main controls ---------- */
+  el.main.addEventListener('click', startPause);
+  el.reset.addEventListener('click', reset);
 
-      /* ---------- Main controls ---------- */
-      el.main.addEventListener('click', startPause);
-      el.reset.addEventListener('click', reset);
+  /* ---------- Init ---------- */
+  render();
+  renderSetup();
+  renderVoice();
 
-      /* ---------- Init ---------- */
-      render();
-      renderSetup();
-      renderVoice();
-
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('sw.js').catch(() => { });
-        });
-      }
-    })();
-  </script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+})();
+</script>
 </body>
-
 </html>
